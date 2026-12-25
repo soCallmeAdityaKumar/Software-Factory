@@ -10,7 +10,8 @@ function Install-SoftwareFactory {
   [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
   $repo = if ($env:FACTORY_REPO_URL) { $env:FACTORY_REPO_URL } else { 'https://github.com/soCallmeAdityaKumar/Software-Factory' }
   $ref = if ($env:FACTORY_REF) { $env:FACTORY_REF } else { 'main' }
-  $extra = if ($env:FACTORY_ARGS) { @($env:FACTORY_ARGS -split '\s+' | Where-Object { $_ }) } else { @() }
+  # Typed as an array: a single argument would otherwise become a string and be passed letter by letter.
+  [string[]]$extra = @("$env:FACTORY_ARGS" -split '\s+' | Where-Object { $_ })
   foreach ($tool in 'node', 'git') {
     if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) { throw "Please install $tool first, then run this again." }
   }
