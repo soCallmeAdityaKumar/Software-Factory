@@ -8,7 +8,7 @@ function Install-SoftwareFactory {
   $ErrorActionPreference = 'Stop'
   $ProgressPreference = 'SilentlyContinue'
   [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-  $repo = if ($env:FACTORY_REPO_URL) { $env:FACTORY_REPO_URL } else { 'https://github.com/soCallmeAdityaKumar/software-factory' }
+  $repo = if ($env:FACTORY_REPO_URL) { $env:FACTORY_REPO_URL } else { 'https://github.com/soCallmeAdityaKumar/Software-Factory' }
   $ref = if ($env:FACTORY_REF) { $env:FACTORY_REF } else { 'main' }
   $extra = if ($env:FACTORY_ARGS) { @($env:FACTORY_ARGS -split '\s+' | Where-Object { $_ }) } else { @() }
   foreach ($tool in 'node', 'git') {

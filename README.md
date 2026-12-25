@@ -27,13 +27,13 @@ You need Claude Code, git and Node 18 or newer. On Windows, use Git for Windows,
 **Mac, Linux or Git Bash**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/soCallmeAdityaKumar/software-factory/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/soCallmeAdityaKumar/Software-Factory/main/install.sh | bash
 ```
 
 **Windows PowerShell**
 
 ```powershell
-irm https://raw.githubusercontent.com/soCallmeAdityaKumar/software-factory/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/soCallmeAdityaKumar/Software-Factory/main/install.ps1 | iex
 ```
 
 This adds one skill and six agents to `~/.claude`, so `/factory` works in every repo. Run the same line again to update. Settings you edited are kept.
@@ -41,8 +41,8 @@ This adds one skill and six agents to `~/.claude`, so `/factory` works in every 
 To see what it would write first, or to remove it:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/soCallmeAdityaKumar/software-factory/main/install.sh | bash -s -- --dry-run
-curl -fsSL https://raw.githubusercontent.com/soCallmeAdityaKumar/software-factory/main/install.sh | bash -s -- --uninstall
+curl -fsSL https://raw.githubusercontent.com/soCallmeAdityaKumar/Software-Factory/main/install.sh | bash -s -- --dry-run
+curl -fsSL https://raw.githubusercontent.com/soCallmeAdityaKumar/Software-Factory/main/install.sh | bash -s -- --uninstall
 ```
 
 In PowerShell, set `$env:FACTORY_ARGS = '--dry-run'` or `'--uninstall'` before the install line, and clear it afterwards.

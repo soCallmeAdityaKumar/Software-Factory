@@ -7,7 +7,7 @@ set -euo pipefail
 
 # Everything is in a function so that a cut-off download cannot run half a script.
 main() {
-  local repo="${FACTORY_REPO_URL:-https://github.com/soCallmeAdityaKumar/software-factory}"
+  local repo="${FACTORY_REPO_URL:-https://github.com/soCallmeAdityaKumar/Software-Factory}"
   local ref="${FACTORY_REF:-main}"
   local tool
   for tool in curl tar node git; do
