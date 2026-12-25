@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Factory</title>
+<style>
+:root{color-scheme:light dark;--bg:#f3f5f4;--panel:#fff;--ink:#17211e;--soft:#5a6863;--line:#d8dfdc;--run:#0b6e5f;--run-bg:#dcefea;--you:#8a4b00;--you-bg:#ffedcf;--bad:#a5302a;--bad-bg:#fbe3e0;--ok:#2d6a2e;--ok-bg:#e1f0df}
+@media(prefers-color-scheme:dark){:root{--bg:#111715;--panel:#19211e;--ink:#e6ece9;--soft:#9aa9a3;--line:#2d3833;--run:#6fd3c0;--run-bg:#173a34;--you:#ffc670;--you-bg:#40300f;--bad:#ff9d94;--bad-bg:#46201d;--ok:#9bd39a;--ok-bg:#1e3a20}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left}
+:focus-visible{outline:2px solid var(--run);outline-offset:2px}
+.shell{display:grid;grid-template-columns:270px minmax(0,1fr);min-height:100vh}
+nav{border-right:1px solid var(--line);padding:20px 12px}
+nav h1{font-size:17px;margin:0 10px 14px}
+nav button{display:block;width:100%;padding:9px 10px;border-radius:8px;margin-bottom:2px}
+nav button:hover{background:var(--panel)}
+nav button[aria-current=true]{background:var(--panel);box-shadow:inset 0 0 0 1px var(--line)}
+nav small{display:block;color:var(--soft)}
+nav small.you{color:var(--you);font-weight:600}
+main{padding:26px clamp(16px,4vw,44px) 60px;max-width:1080px;width:100%}
+h2{font-size:25px;line-height:1.25;margin:0 0 4px;text-wrap:balance}
+h3{font-size:15px;margin:30px 0 8px}
+.meta{color:var(--soft);overflow-wrap:anywhere}
+.need{background:var(--you-bg);color:var(--you);padding:12px 16px;border-radius:10px;margin-top:18px;font-weight:600}
+.need a{color:inherit}
+.line{display:grid;grid-template-columns:repeat(5,1fr);margin:26px 0 0;padding:0;list-style:none}
+.line li{position:relative;padding-top:24px;color:var(--soft)}
+.line li::before{content:"";position:absolute;top:6px;left:0;right:0;height:3px;background:var(--line)}
+.line li::after{content:"";position:absolute;top:0;left:0;width:15px;height:15px;border-radius:50%;background:var(--bg);border:3px solid var(--line)}
+.line li.done::before{background:var(--run)}
+.line li.done::after{background:var(--run);border-color:var(--run)}
+.line li.now{color:var(--ink);font-weight:600}
+.line li.now::after{border-color:var(--run)}
+.line li.now.you::after{border-color:var(--you)}
+.tasks{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.task{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:12px;padding:12px 16px;align-items:start}
+.task+.task{border-top:1px solid var(--line)}
+.task b{font-variant-numeric:tabular-nums}
+.task small{display:block;color:var(--soft)}
+.pill{padding:2px 10px;border-radius:99px;font-size:13px;white-space:nowrap;background:var(--bg);color:var(--soft)}
+.pill.run{background:var(--run-bg);color:var(--run)}.pill.ok{background:var(--ok-bg);color:var(--ok)}
+.pill.bad{background:var(--bad-bg);color:var(--bad)}.pill.you{background:var(--you-bg);color:var(--you)}
+.files{display:flex;flex-wrap:wrap;gap:6px}
+.files>*{padding:5px 11px;border:1px solid var(--line);border-radius:7px;background:var(--panel);color:inherit;text-decoration:none}
+.files>*:hover{border-color:var(--run)}
+.cols{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:0 36px}
+.log{list-style:none;margin:0;padding:0;max-height:300px;overflow:auto}
+.log li{display:grid;grid-template-columns:52px 1fr;gap:10px;padding:3px 0;overflow-wrap:anywhere}
+time{color:var(--soft);font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse}td{padding:4px 0;border-bottom:1px solid var(--line)}td+td{text-align:right;font-variant-numeric:tabular-nums}
+dialog{width:min(860px,94vw);max-height:88vh;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);padding:0}
+dialog::backdrop{background:#0008}
+dialog header{display:flex;justify-content:space-between;align-items:center;padding:12px 18px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel)}
+dialog pre{margin:0;padding:18px;white-space:pre-wrap;overflow-wrap:anywhere;font:13.5px/1.6 "Cascadia Code",Consolas,monospace}
+#stale{color:var(--bad);margin:0 10px}
+@media(max-width:760px){.shell{grid-template-columns:1fr}nav{border-right:0;border-bottom:1px solid var(--line)}.cols{grid-template-columns:1fr}.line li{font-size:13px}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <nav aria-label="Jobs"><h1>Factory</h1><p id="stale" hidden>Dashboard stopped. Showing the last known state.</p><div id="jobs"></div></nav>
+  <main id="main"></main>
+</div>
+<dialog id="dlg" aria-labelledby="dlg-name"><header><strong id="dlg-name"></strong><button id="dlg-close">Close</button></header><pre id="dlg-text"></pre></dialog>
+<script>
+const $ = (id) => document.getElementById(id);
+// All job text goes through textContent, never innerHTML: it comes from repos and agents.
+function el(tag, props = {}, ...kids) {
+  const n = Object.assign(document.createElement(tag), props);
+  n.append(...kids.filter((k) => k != null && k !== false));
+  return n;
+}
+const STATIONS = ['Plan', 'Design', 'Build', 'Review', 'Hand over'];
+const JOB = { planning: [0, 'Planning'], 'plan-review': [0, 'Waiting for your plan approval'], design: [1, 'Designing'], 'design-review': [1, 'Waiting for your design approval'], building: [2, 'Building'], 'final-review': [3, 'Final review'], ready: [4, 'Ready for you to merge'], landed: [5, 'Merged'], cancelled: [-1, 'Cancelled'] };
+const TASK = { pending: ['Waiting', ''], building: ['Building', 'run'], review: ['In review', 'run'], fixing: ['Fixing', 'run'], passed: ['Passed', 'ok'], conflict: ['Resolving conflict', 'bad'], merged: ['Merged', 'ok'], blocked: ['Needs you', 'you'] };
+const needsYou = (j) => Boolean(j.question) || j.state === 'ready';
+let jobs = [], selected = decodeURIComponent(location.hash.slice(1)), last = '';
+
+async function openFile(job, name) {
+  const r = await fetch(`/api/file?job=${encodeURIComponent(job)}&name=${encodeURIComponent(name)}`);
+  $('dlg-name').textContent = name; $('dlg-text').textContent = await r.text(); $('dlg').showModal();
+}
+$('dlg-close').onclick = () => $('dlg').close();
+
+function taskRow(j, t) {
+  const [label, tone] = TASK[t.state] ?? [t.state, ''];
+  const waits = t.state === 'pending' && (t.needs ?? []).filter((d) => j.tasks.find((x) => x.id === d)?.state !== 'merged');
+  const facts = [t.role, t.ui && 'UI', t.sentBack && `sent back ${t.sentBack}×`, waits?.length && `after ${waits.join(', ')}`].filter(Boolean);
+  return el('div', { className: 'task' }, el('b', { textContent: t.id === 'final' ? 'All' : t.id }),
+    el('div', {}, t.title, el('small', { textContent: facts.join(' · ') })), el('span', { className: `pill ${tone}`, textContent: label }));
+}
+
+function render() {
+  const job = jobs.find((j) => j.id === selected) ?? jobs[0];
+  $('jobs').replaceChildren(...jobs.map((j) => {
+    const b = el('button', { onclick: () => { selected = j.id; location.hash = encodeURIComponent(j.id); render(); } },
+      `${j.id.split('-')[0]}  ${j.title}`, el('small', { className: needsYou(j) ? 'you' : '', textContent: j.question ? 'Needs you' : JOB[j.state]?.[1] ?? j.state }));
+    b.setAttribute('aria-current', j === job); return b;
+  }));
+  if (!job) { $('main').replaceChildren(el('h2', { textContent: 'No jobs yet' }), el('p', { className: 'meta', textContent: 'Run /factory with what you want built and the path of its repo. The job shows up here.' })); return; }
+
+  const [at] = JOB[job.state] ?? [0];
+  const design = job.hasDesign && el('a', { href: `/design/${encodeURIComponent(job.id)}/index.html`, target: '_blank', rel: 'noopener', textContent: 'Open the design mockup' });
+  const line = el('ol', { className: 'line' }, ...STATIONS.map((s, i) => {
+    const skip = i === 1 && job.tasks.length && !job.tasks.some((t) => t.ui);
+    const li = el('li', { className: i < at ? 'done' : i === at ? `now${needsYou(job) ? ' you' : ''}` : '', textContent: skip ? 'No UI to design' : s });
+    if (i === at) li.setAttribute('aria-current', 'step');
+    return li;
+  }));
+  const tokens = Object.entries(job.tokens).sort((a, b) => b[1] - a[1]);
+  const total = tokens.reduce((a, [, n]) => a + n, 0);
+  const note = job.question ?? (job.state === 'ready' ? `Everything passed. The work is on ${job.branch}. Run /factory approve ${job.id.split('-')[0]} to merge it into ${job.base}.` : null);
+  const parts = [
+    el('h2', { textContent: job.title }),
+    el('div', { className: 'meta', textContent: `${job.repo} · ${job.branch}` }),
+    note && el('div', { className: 'need' }, note, job.state === 'design-review' && design ? el('div', {}, design.cloneNode(true)) : null),
+    line,
+    job.tasks.length > 0 && el('h3', { textContent: 'Tasks' }),
+    job.tasks.length > 0 && el('div', { className: 'tasks' }, ...job.tasks.map((t) => taskRow(job, t)), taskRow(job, job.final)),
+    el('h3', { textContent: 'Files' }),
+    el('div', { className: 'files' }, design, ...job.files.map((f) => el('button', { textContent: f, onclick: () => openFile(job.id, f) }))),
+    el('div', { className: 'cols' },
+      el('section', {}, el('h3', { textContent: 'Activity' }), el('ol', { className: 'log' }, ...[...job.events].reverse().map((e) => el('li', {},
+        el('time', { dateTime: e.at, title: new Date(e.at).toLocaleString(), textContent: new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }) }), e.text)))),
+      el('section', {}, el('h3', { textContent: 'Tokens' }), tokens.length
+        ? el('table', {}, el('tbody', {}, ...[...tokens, ['Total', total]].map(([r, n]) => el('tr', {}, el('td', { textContent: r[0].toUpperCase() + r.slice(1) }), el('td', { textContent: n.toLocaleString() })))))
+        : el('p', { className: 'meta', textContent: 'Counted as agents finish.' }))),
+  ];
+  $('main').replaceChildren(...parts.filter(Boolean));
+}
+
+async function poll() {
+  try {
+    const text = await (await fetch('/api/jobs')).text();
+    $('stale').hidden = true;
+    // Redraw only on change, so focus and scroll position survive polling.
+    if (text !== last) { jobs = JSON.parse(text); last = text; render(); }
+  } catch { $('stale').hidden = false; }
+  setTimeout(poll, 2000);
+}
+poll();
+</script>
+</body>
+</html>

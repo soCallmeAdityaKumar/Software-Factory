@@ -1,0 +1,15 @@
+{
+  "models": {
+    "planner": "fable",
+    "designer": "opus",
+    "builder": "opus",
+    "fixer": "sonnet",
+    "checker": "opus",
+    "reviewer": "fable"
+  },
+  "fallbackModel": "opus",
+  "maxParallelTasks": 3,
+  "maxReviewRounds": 3,
+  "dashboardPort": 4777,
+  "alwaysCopyIfIgnored": ["local.properties", "app/google-services.json"]
+}
