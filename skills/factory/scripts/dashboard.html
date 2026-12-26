@@ -5,65 +5,205 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Factory</title>
 <style>
-:root{color-scheme:light dark;--bg:#f3f5f4;--panel:#fff;--ink:#17211e;--soft:#5a6863;--line:#d8dfdc;--run:#0b6e5f;--run-bg:#dcefea;--you:#8a4b00;--you-bg:#ffedcf;--bad:#a5302a;--bad-bg:#fbe3e0;--ok:#2d6a2e;--ok-bg:#e1f0df}
-@media(prefers-color-scheme:dark){:root{--bg:#111715;--panel:#19211e;--ink:#e6ece9;--soft:#9aa9a3;--line:#2d3833;--run:#6fd3c0;--run-bg:#173a34;--you:#ffc670;--you-bg:#40300f;--bad:#ff9d94;--bad-bg:#46201d;--ok:#9bd39a;--ok-bg:#1e3a20}}
+:root{color-scheme:dark;
+  --bg:#07090d;--term:#0b0f15;--panel:#0f151d;--hover:#141c26;--line:#1d2834;--line2:#2a3746;
+  --ink:#c9d4de;--bright:#eef4f8;--dim:#5f7183;--faint:#3a4857;
+  --green:#7ee787;--cyan:#56d4dd;--blue:#79c0ff;--magenta:#d2a8ff;--yellow:#f2cc60;--orange:#ffa657;--red:#ff7b72;
+  --mono:"Cascadia Code","Cascadia Mono","JetBrains Mono","Fira Code",Consolas,"SF Mono",Menlo,monospace}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
-button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left}
-:focus-visible{outline:2px solid var(--run);outline-offset:2px}
-.shell{display:grid;grid-template-columns:270px minmax(0,1fr);min-height:100vh}
-nav{border-right:1px solid var(--line);padding:20px 12px}
-nav h1{font-size:17px;margin:0 10px 14px}
-nav button{display:block;width:100%;padding:9px 10px;border-radius:8px;margin-bottom:2px}
-nav button:hover{background:var(--panel)}
-nav button[aria-current=true]{background:var(--panel);box-shadow:inset 0 0 0 1px var(--line)}
-nav small{display:block;color:var(--soft)}
-nav small.you{color:var(--you);font-weight:600}
-main{padding:26px clamp(16px,4vw,44px) 60px;max-width:1080px;width:100%}
-h2{font-size:25px;line-height:1.25;margin:0 0 4px;text-wrap:balance}
-h3{font-size:15px;margin:30px 0 8px}
-.meta{color:var(--soft);overflow-wrap:anywhere}
-.need{background:var(--you-bg);color:var(--you);padding:12px 16px;border-radius:10px;margin-top:18px;font-weight:600}
-.need a{color:inherit}
-.line{display:grid;grid-template-columns:repeat(5,1fr);margin:26px 0 0;padding:0;list-style:none}
-.line li{position:relative;padding-top:24px;color:var(--soft)}
-.line li::before{content:"";position:absolute;top:6px;left:0;right:0;height:3px;background:var(--line)}
-.line li::after{content:"";position:absolute;top:0;left:0;width:15px;height:15px;border-radius:50%;background:var(--bg);border:3px solid var(--line)}
-.line li.done::before{background:var(--run)}
-.line li.done::after{background:var(--run);border-color:var(--run)}
-.line li.now{color:var(--ink);font-weight:600}
-.line li.now::after{border-color:var(--run)}
-.line li.now.you::after{border-color:var(--you)}
-.tasks{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.task{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:12px;padding:12px 16px;align-items:start}
-.task+.task{border-top:1px solid var(--line)}
-.task b{font-variant-numeric:tabular-nums}
-.task small{display:block;color:var(--soft)}
-.pill{padding:2px 10px;border-radius:99px;font-size:13px;white-space:nowrap;background:var(--bg);color:var(--soft)}
-.pill.run{background:var(--run-bg);color:var(--run)}.pill.ok{background:var(--ok-bg);color:var(--ok)}
-.pill.bad{background:var(--bad-bg);color:var(--bad)}.pill.you{background:var(--you-bg);color:var(--you)}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:radial-gradient(1200px 600px at 20% -10%,#0f2a2a55,transparent 60%),radial-gradient(900px 500px at 110% 110%,#2a1a4055,transparent 60%),var(--bg);
+  color:var(--ink);font:13.5px/1.6 var(--mono);padding:18px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left;padding:0}
+a{color:var(--cyan)}
+:focus-visible{outline:1px dashed var(--green);outline-offset:2px}
+::selection{background:#7ee78744;color:var(--bright)}
+::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:var(--line2);border-radius:5px;border:2px solid var(--term)}::-webkit-scrollbar-track{background:transparent}
+
+/* window */
+.term{position:relative;max-width:1400px;margin:0 auto;min-height:calc(100vh - 36px);display:flex;flex-direction:column;background:var(--term);
+  border:1px solid var(--line2);border-radius:10px;overflow:hidden;box-shadow:0 0 0 1px #000,0 20px 60px #000a,0 0 80px #56d4dd0d}
+.term::after{content:"";pointer-events:none;position:absolute;inset:0;z-index:5;
+  background:repeating-linear-gradient(to bottom,#ffffff04 0 1px,transparent 1px 3px)}
+.bar{display:flex;align-items:center;gap:14px;padding:9px 14px;background:linear-gradient(#141b24,#10161e);border-bottom:1px solid var(--line)}
+.dots{display:flex;gap:7px}.dots i{width:12px;height:12px;border-radius:50%;display:block}
+.dots i:nth-child(1){background:#ff5f57}.dots i:nth-child(2){background:#febc2e}.dots i:nth-child(3){background:#28c840}
+.bar .ttl{flex:1;text-align:center;color:var(--dim)}.bar .ttl b{color:var(--ink);font-weight:500}
+.status{display:flex;align-items:center;gap:7px;color:var(--green)}
+.status::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor;box-shadow:0 0 8px currentColor;animation:pulse 2s ease-in-out infinite}
+.status.off{color:var(--red)}.status.off::before{animation:none}
+#clock{color:var(--dim);font-variant-numeric:tabular-nums}
+
+.shell{flex:1;display:grid;grid-template-columns:300px minmax(0,1fr);min-height:0}
+nav{border-right:1px solid var(--line);padding:16px 10px;background:#0a0e13}
+.prompt{color:var(--dim);margin:0 8px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prompt .u{color:var(--green)}.prompt .p{color:var(--blue)}.prompt .c{color:var(--bright)}
+.logo{margin:2px 8px 18px;font-size:22px;font-weight:700;color:var(--bright);letter-spacing:-.02em;text-shadow:0 0 14px #56d4dd44}.logo b{color:var(--green)}.logo .cursor{margin-left:4px;height:.9em}.logo small{display:block;font-size:11px;font-weight:400;color:var(--dim);letter-spacing:.04em;text-shadow:none}
+nav button{display:grid;grid-template-columns:16px 1fr;gap:6px;width:100%;padding:7px 8px;border-radius:5px;margin-bottom:2px;border-left:2px solid transparent}
+nav button:hover{background:var(--hover)}
+nav button[aria-current=true]{background:var(--panel);border-left-color:var(--green)}
+nav button[aria-current=true] .jn{color:var(--bright)}
+nav .glyph{color:var(--dim)}
+nav .jid{color:var(--yellow)}
+nav .jn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+nav small{grid-column:2;display:block;color:var(--dim);font-size:12px}
+nav small.you{color:var(--orange)}
+nav .empty{color:var(--faint);margin:0 8px}
+#stale{color:var(--red);margin:0 8px 10px;font-size:12px}
+
+main{padding:20px clamp(16px,3vw,36px) 40px;overflow:auto;min-width:0}
+.cmd{color:var(--dim);margin-bottom:14px}.cmd .u{color:var(--green)}.cmd .p{color:var(--blue)}.cmd .c{color:var(--ink)}
+h2{font-size:20px;font-weight:600;line-height:1.3;margin:0 0 4px;color:var(--bright);text-wrap:balance}
+h2::before{content:"# ";color:var(--magenta)}
+h3{font-size:12.5px;font-weight:600;margin:26px 0 8px;color:var(--dim);text-transform:uppercase;letter-spacing:.08em;display:flex;align-items:center;gap:10px}
+h3::before{content:"──";color:var(--faint)}
+h3::after{content:"";flex:1;border-top:1px dashed var(--line2)}
+h3 .n{color:var(--cyan);text-transform:none;letter-spacing:0}
+.meta{color:var(--dim);overflow-wrap:anywhere}
+.meta .repo{color:var(--cyan)}.meta .br{color:var(--magenta)}.meta .st{color:var(--yellow)}
+
+.need{position:relative;border:1px solid #ffa65766;background:linear-gradient(90deg,#ffa6571c,#ffa65708);color:var(--orange);padding:12px 16px 12px 18px;border-radius:6px;margin-top:16px}
+.need::before{content:"!! ACTION REQUIRED";display:block;font-size:11.5px;letter-spacing:.1em;color:var(--yellow);margin-bottom:4px;animation:blink 1.4s steps(2) infinite}
+.need a{color:var(--yellow)}
+
+/* pipeline */
+.line{display:flex;flex-wrap:wrap;align-items:center;gap:0;margin:22px 0 0;padding:0;list-style:none}
+.line li{display:flex;align-items:center;color:var(--faint);white-space:nowrap}
+.line li+li::before{content:"──▶";margin:0 8px;color:var(--faint)}
+.line li.done+li::before{color:var(--green)}
+.line li span{padding:3px 10px;border:1px solid var(--line2);border-radius:4px}
+.line li.done span{color:var(--green);border-color:#7ee78755;background:#7ee7870f}
+.line li.done span::before{content:"✓ "}
+.line li.now span{color:var(--cyan);border-color:var(--cyan);background:#56d4dd14;box-shadow:0 0 12px #56d4dd33;font-weight:600}
+.line li.now span::before{content:"▸ "}
+.line li.now.you span{color:var(--orange);border-color:var(--orange);background:#ffa65714;box-shadow:0 0 12px #ffa65733}
+.line li.now.you span::before{content:"? "}
+.line li.skip span{border-style:dashed;text-decoration:line-through}
+
+.prog{margin-top:14px;color:var(--dim);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.prog .bars{color:var(--green);letter-spacing:-.5px}.prog .bars i{color:var(--line2);font-style:normal}
+.prog b{color:var(--bright);font-weight:500}
+
+/* tasks */
+.tasks{border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--panel)}
+.thead,.task{display:grid;grid-template-columns:56px minmax(0,1fr) 170px;gap:12px;padding:8px 14px;align-items:start}
+.thead{color:var(--dim);font-size:11.5px;text-transform:uppercase;letter-spacing:.08em;border-bottom:1px solid var(--line);background:#0c1118}
+.task+.task{border-top:1px dashed var(--line)}
+button.task{width:100%;color:inherit}
+.task:hover{background:var(--hover)}
+.task:hover .tt{text-decoration:underline;text-decoration-color:var(--faint);text-underline-offset:3px}
+.task .rd{color:var(--green);margin-left:6px;font-weight:400}
+.reads{color:var(--dim);font-size:12.5px;align-self:center;margin-left:4px}.reads b{color:var(--green);font-weight:500}
+/* task detail */
+#dlg-body{padding:16px 20px 20px;overflow-wrap:anywhere}
+.td-title{font-size:17px;font-weight:600;color:var(--bright);margin:0 0 6px;line-height:1.35}
+.td-meta{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+.tag{border:1px solid var(--line2);border-radius:3px;padding:0 7px;font-size:12px;color:var(--dim)}
+.tag.ui{color:var(--magenta);border-color:#d2a8ff55}.tag.full{color:var(--cyan);border-color:#56d4dd55}.tag.read{color:var(--green);border-color:#7ee78766}
+.td h4{margin:18px 0 6px;font-size:12px;font-weight:600;color:var(--dim);text-transform:uppercase;letter-spacing:.08em}
+.td h4::before{content:"## ";color:var(--magenta)}
+.td .brief{white-space:pre-wrap;color:var(--ink);line-height:1.7;margin:0;background:#070a0f;border:1px solid var(--line);border-radius:5px;padding:12px 14px}
+.td ul{margin:0;padding:0;list-style:none}
+.td li{padding:2px 0 2px 22px;position:relative}
+.td .acc li::before{content:"☐";position:absolute;left:0;color:var(--green)}
+.td .fl li{color:var(--blue)}.td .fl li::before{content:"▤";position:absolute;left:0;color:var(--dim)}
+.td .dep li::before{content:"↳";position:absolute;left:2px;color:var(--yellow)}
+.td .dep button{color:var(--ink)}.td .dep button b{color:var(--yellow);font-weight:500}.td .dep button:hover{color:var(--bright);text-decoration:underline}
+.td .none{color:var(--faint)}
+.task b{color:var(--yellow);font-weight:500;font-variant-numeric:tabular-nums}
+.task .tt{color:var(--bright)}
+.task small{display:block;color:var(--dim);font-size:12px}
+.task small .ui{color:var(--magenta)}.task small .back{color:var(--red)}
+.pill{justify-self:end;white-space:nowrap;color:var(--dim);font-size:12.5px}
+.pill::before{content:"[ ";color:var(--faint)}.pill::after{content:" ]";color:var(--faint)}
+.pill.run{color:var(--cyan)}.pill.ok{color:var(--green)}.pill.bad{color:var(--red)}.pill.you{color:var(--orange)}
+.pill .spin{display:inline-block;width:1ch;margin-right:.6ch}
+.pill.run .spin::before{content:"⠋";animation:spin 1s steps(1) infinite}
+.pill.ok .spin::before{content:"✓"}.pill.bad .spin::before{content:"✗"}.pill.you .spin::before{content:"?"}.pill:not(.run):not(.ok):not(.bad):not(.you) .spin::before{content:"·"}
+
+/* files */
 .files{display:flex;flex-wrap:wrap;gap:6px}
-.files>*{padding:5px 11px;border:1px solid var(--line);border-radius:7px;background:var(--panel);color:inherit;text-decoration:none}
-.files>*:hover{border-color:var(--run)}
-.cols{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:0 36px}
-.log{list-style:none;margin:0;padding:0;max-height:300px;overflow:auto}
-.log li{display:grid;grid-template-columns:52px 1fr;gap:10px;padding:3px 0;overflow-wrap:anywhere}
-time{color:var(--soft);font-variant-numeric:tabular-nums}
-table{width:100%;border-collapse:collapse}td{padding:4px 0;border-bottom:1px solid var(--line)}td+td{text-align:right;font-variant-numeric:tabular-nums}
-dialog{width:min(860px,94vw);max-height:88vh;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);padding:0}
-dialog::backdrop{background:#0008}
-dialog header{display:flex;justify-content:space-between;align-items:center;padding:12px 18px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel)}
-dialog pre{margin:0;padding:18px;white-space:pre-wrap;overflow-wrap:anywhere;font:13.5px/1.6 "Cascadia Code",Consolas,monospace}
-#stale{color:var(--bad);margin:0 10px}
-@media(max-width:760px){.shell{grid-template-columns:1fr}nav{border-right:0;border-bottom:1px solid var(--line)}.cols{grid-template-columns:1fr}.line li{font-size:13px}}
+.files>*{padding:4px 10px;border:1px solid var(--line2);border-radius:4px;background:var(--panel);color:var(--blue);text-decoration:none}
+.files>*::before{content:"▤ ";color:var(--dim)}
+.files>a{color:var(--magenta)}.files>a::before{content:"◆ ";color:var(--magenta)}
+.files>*:hover{border-color:var(--green);color:var(--green)}
+
+.cols{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:0 32px}
+.box{border:1px solid var(--line);border-radius:6px;background:#090d12;padding:10px 14px}
+.log{list-style:none;margin:0;padding:0;max-height:320px;overflow:auto}
+.log li{display:grid;grid-template-columns:52px 1fr;gap:10px;padding:2px 0;overflow-wrap:anywhere}
+.log li:first-child{color:var(--bright)}
+.log .ok{color:var(--green)}.log .bad{color:var(--red)}.log .run{color:var(--cyan)}.log .you{color:var(--orange)}
+.log .cur{grid-column:2;color:var(--green)}
+.cursor{display:inline-block;width:.6em;height:1.1em;vertical-align:text-bottom;background:var(--green);animation:blink 1s steps(2) infinite}
+time{color:var(--faint);font-variant-numeric:tabular-nums}
+.tok{display:grid;grid-template-columns:auto 1fr auto;gap:4px 10px;align-items:center}
+.tok .r{color:var(--ink)}
+.tok .b{color:var(--magenta);overflow:hidden;white-space:nowrap;letter-spacing:-.5px}
+.tok .v{text-align:right;color:var(--yellow);font-variant-numeric:tabular-nums}
+.tok .tot{border-top:1px dashed var(--line2);padding-top:6px;margin-top:4px;color:var(--bright)}
+.tok .tot.v{color:var(--green)}
+
+.empty-state pre{color:var(--cyan);margin:10px 0 18px;text-shadow:0 0 10px #56d4dd55;font-size:12px;line-height:1.2}
+
+dialog{width:min(900px,94vw);max-height:88vh;border:1px solid var(--line2);border-radius:8px;background:var(--term);color:var(--ink);padding:0;box-shadow:0 30px 80px #000c}
+dialog::backdrop{background:#000b;backdrop-filter:blur(2px)}
+dialog header{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 14px;border-bottom:1px solid var(--line);position:sticky;top:0;background:linear-gradient(#141b24,#10161e)}
+dialog header strong{flex:1;color:var(--blue);font-weight:500}#dlg-cmd{color:var(--dim)}
+dialog header .tools{display:flex;gap:8px}
+dialog pre{margin:0;padding:16px 18px;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.65 var(--mono)}
+dialog textarea{display:block;width:100%;min-height:min(60vh,520px);margin:0;padding:16px 18px;border:0;resize:vertical;background:#070a0f;color:var(--bright);font:13px/1.65 var(--mono);caret-color:var(--green);outline:none}
+dialog textarea::placeholder{color:var(--faint)}
+dialog footer{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px;padding:9px 14px;border-top:1px solid var(--line);position:sticky;bottom:0;background:#10161e}
+dialog footer .hint{flex:1;color:var(--dim);font-size:12px}
+dialog form{margin:0}
+
+/* actions */
+.btn{border:1px solid var(--line2);border-radius:4px;padding:3px 11px;color:var(--ink);background:#0c1118;white-space:nowrap}
+.btn:hover{border-color:var(--ink);color:var(--bright)}
+.btn.go{color:var(--green);border-color:#7ee78777}.btn.go:hover{background:#7ee7871a;border-color:var(--green)}
+.btn.warn{color:var(--orange);border-color:#ffa65777}.btn.warn:hover{background:#ffa6571a;border-color:var(--orange)}
+.btn.info{color:var(--blue);border-color:#79c0ff66}.btn.info:hover{background:#79c0ff14;border-color:var(--blue)}
+.btn.armed{color:#07090d;background:var(--green);border-color:var(--green);animation:pulse 1s ease-in-out infinite}
+.btn.quiet{color:var(--dim)}.btn.quiet:hover{color:var(--red);border-color:var(--red)}
+.btn:disabled{opacity:.5;cursor:wait}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.acts .btn{text-decoration:none}
+.statusline{display:flex;gap:12px;align-items:center;padding:4px 14px;border-top:1px solid var(--line);background:#0a0e13;color:var(--dim);font-size:12px;min-height:26px}
+.statusline .mode{color:#07090d;background:var(--blue);padding:0 8px;border-radius:2px;font-weight:600}
+.statusline.ok .mode{background:var(--green)}.statusline.bad .mode{background:var(--red)}
+.statusline.ok #flash-text{color:var(--green)}.statusline.bad #flash-text{color:var(--red)}
+#flash-text{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+@keyframes blink{50%{opacity:0}}
+@keyframes pulse{50%{opacity:.35}}
+@keyframes spin{0%{content:"⠋"}10%{content:"⠙"}20%{content:"⠹"}30%{content:"⠸"}40%{content:"⠼"}50%{content:"⠴"}60%{content:"⠦"}70%{content:"⠧"}80%{content:"⠇"}90%{content:"⠏"}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important}}
+@media(max-width:820px){body{padding:0}.term{border-radius:0;min-height:100vh}.shell{grid-template-columns:1fr}nav{border-right:0;border-bottom:1px solid var(--line)}.cols{grid-template-columns:1fr}.thead,.task{grid-template-columns:44px minmax(0,1fr) auto}.bar .ttl{display:none}}
 </style>
 </head>
 <body>
-<div class="shell">
-  <nav aria-label="Jobs"><h1>Factory</h1><p id="stale" hidden>Dashboard stopped. Showing the last known state.</p><div id="jobs"></div></nav>
-  <main id="main"></main>
+<div class="term">
+  <div class="bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="ttl"><b>factory</b> — dashboard — localhost</span><span id="live" class="status">live</span><time id="clock"></time></div>
+  <div class="shell">
+    <nav aria-label="Jobs">
+      <div class="logo" aria-hidden="true"><b>❯</b> factory<span class="cursor"></span><small>software factory · claude code</small></div>
+      <div class="prompt"><span class="u">factory</span>:<span class="p">~/jobs</span>$ <span class="c">ls</span></div>
+      <p id="stale" hidden>✗ dashboard stopped — showing last known state</p>
+      <div id="jobs"></div>
+    </nav>
+    <main id="main"></main>
+  </div>
+  <div class="statusline" id="flash" role="status" aria-live="polite"><span class="mode" id="flash-mode">NORMAL</span><span id="flash-text">Ready.</span><span>poll 2s</span></div>
 </div>
-<dialog id="dlg" aria-labelledby="dlg-name"><header><strong id="dlg-name"></strong><button id="dlg-close">Close</button></header><pre id="dlg-text"></pre></dialog>
+<dialog id="dlg" aria-labelledby="dlg-name">
+  <header><strong><span id="dlg-cmd">$ cat </span><span id="dlg-name"></span></strong><span class="tools" id="dlg-tools"></span><button class="btn quiet" id="dlg-close">[esc] close</button></header>
+  <pre id="dlg-text"></pre>
+  <div id="dlg-body" hidden></div>
+  <textarea id="dlg-edit" spellcheck="false" hidden></textarea>
+  <footer id="dlg-foot" hidden></footer>
+</dialog>
 <script>
 const $ = (id) => document.getElementById(id);
 // All job text goes through textContent, never innerHTML: it comes from repos and agents.
@@ -72,74 +212,302 @@ function el(tag, props = {}, ...kids) {
   n.append(...kids.filter((k) => k != null && k !== false));
   return n;
 }
+const span = (className, textContent) => el('span', { className, textContent });
 const STATIONS = ['Plan', 'Design', 'Build', 'Review', 'Hand over'];
 const JOB = { planning: [0, 'Planning'], 'plan-review': [0, 'Waiting for your plan approval'], design: [1, 'Designing'], 'design-review': [1, 'Waiting for your design approval'], building: [2, 'Building'], 'final-review': [3, 'Final review'], ready: [4, 'Ready for you to merge'], landed: [5, 'Merged'], cancelled: [-1, 'Cancelled'] };
 const TASK = { pending: ['Waiting', ''], building: ['Building', 'run'], review: ['In review', 'run'], fixing: ['Fixing', 'run'], passed: ['Passed', 'ok'], conflict: ['Resolving conflict', 'bad'], merged: ['Merged', 'ok'], blocked: ['Needs you', 'you'] };
-const needsYou = (j) => Boolean(j.question) || j.state === 'ready';
+const needsYou = (j) => Boolean(j.question) || ['ready', 'plan-review', 'design-review'].includes(j.state);
+const glyph = (j) => needsYou(j) ? ['?', 'var(--orange)'] : j.state === 'landed' ? ['✓', 'var(--green)'] : j.state === 'cancelled' ? ['✗', 'var(--red)'] : ['▸', 'var(--cyan)'];
+const short = (id) => id.split('-')[0];
 let jobs = [], selected = decodeURIComponent(location.hash.slice(1)), last = '';
 
-async function openFile(job, name) {
-  const r = await fetch(`/api/file?job=${encodeURIComponent(job)}&name=${encodeURIComponent(name)}`);
-  $('dlg-name').textContent = name; $('dlg-text').textContent = await r.text(); $('dlg').showModal();
+function flash(text, tone = '') {
+  $('flash').className = `statusline ${tone}`;
+  $('flash-mode').textContent = tone === 'ok' ? 'DONE' : tone === 'bad' ? 'ERROR' : tone === 'run' ? 'RUNNING' : 'NORMAL';
+  $('flash-text').textContent = text;
 }
+
+// Sends one developer action to the dashboard server. Returns true when it was accepted.
+async function act(job, action, text) {
+  flash(`${action} ${short(job)}…`, 'run');
+  try {
+    const r = await fetch('/api/act', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ job, action, text }) });
+    const res = await r.json().catch(() => ({ ok: false, out: `HTTP ${r.status}` }));
+    flash(res.ok ? `${action} ${short(job)}: ${res.out.split('\n')[0] || 'done'}` : res.out, res.ok ? 'ok' : 'bad');
+    refresh();
+    return res.ok;
+  } catch {
+    flash('The dashboard server is not reachable.', 'bad');
+    return false;
+  }
+}
+
+// Approving takes two clicks, so a stray click cannot open the gate.
+function approveButton(job, what) {
+  let timer;
+  const b = el('button', { className: 'btn go', textContent: `✓ approve ${what}` });
+  b.onclick = async () => {
+    if (!b.classList.contains('armed')) {
+      b.classList.add('armed'); b.textContent = `✓ click again to approve ${what}`;
+      timer = setTimeout(() => { b.classList.remove('armed'); b.textContent = `✓ approve ${what}`; }, 4000);
+      return;
+    }
+    clearTimeout(timer); b.disabled = true;
+    await act(job.id, 'approve');
+  };
+  return b;
+}
+
+function dialog({ cmd = '$ cat ', name, text = '', mode = 'view', body = null, tools = [], foot = [], placeholder = '', hint = '' }) {
+  $('dlg-cmd').textContent = cmd; $('dlg-name').textContent = name;
+  $('dlg').dataset.mode = mode; if (mode !== 'task') delete $('dlg').dataset.task;
+  $('dlg-text').hidden = mode !== 'view'; $('dlg-text').textContent = mode === 'view' ? text : '';
+  $('dlg-body').hidden = !body; $('dlg-body').replaceChildren(...(body ? [body] : []));
+  if (body) $('dlg-body').scrollTop = 0;
+  $('dlg-edit').hidden = mode !== 'edit'; $('dlg-edit').value = mode === 'edit' ? text : ''; $('dlg-edit').placeholder = placeholder;
+  $('dlg-tools').replaceChildren(...tools);
+  $('dlg-foot').hidden = !foot.length;
+  $('dlg-foot').replaceChildren(...(foot.length ? [el('span', { className: 'hint', textContent: hint }), ...foot] : []));
+  if (!$('dlg').open) $('dlg').showModal();
+  if (mode === 'edit') { $('dlg-edit').focus(); $('dlg-edit').setSelectionRange(text.length, text.length); }
+}
+
+async function fetchFile(job, name) {
+  const r = await fetch(`/api/file?job=${encodeURIComponent(job)}&name=${encodeURIComponent(name)}`);
+  return r.text();
+}
+
+async function openFile(job, name) {
+  const j = jobs.find((x) => x.id === job);
+  const text = await fetchFile(job, name);
+  const tools = name === 'plan.md' && j?.state === 'plan-review' ? [el('button', { className: 'btn info', textContent: '✎ edit', onclick: () => editPlan(j, text) })] : [];
+  dialog({ name, text, tools });
+}
+
+async function editPlan(job, text) {
+  text ??= await fetchFile(job.id, 'plan.md');
+  const save = el('button', { className: 'btn go', textContent: '✓ save and send to planner' });
+  save.onclick = async () => {
+    save.disabled = true;
+    if (await act(job.id, 'edit-plan', $('dlg-edit').value)) $('dlg').close(); else save.disabled = false;
+  };
+  dialog({ cmd: '$ vim ', name: 'plan.md', text: text.replace(/\r\n/g, '\n'), mode: 'edit',
+    hint: 'The planner updates the task list to match your edits, then the plan is checked and shown to you again.',
+    foot: [el('button', { className: 'btn quiet', textContent: 'discard', onclick: () => $('dlg').close() }), save] });
+}
+
+function requestChanges(job, what, prefill = '') {
+  const send = el('button', { className: 'btn warn', textContent: `↩ send to ${what === 'plan' ? 'planner' : 'designer'}` });
+  send.onclick = async () => {
+    send.disabled = true;
+    if (await act(job.id, 'changes', $('dlg-edit').value)) $('dlg').close(); else send.disabled = false;
+  };
+  dialog({ cmd: '$ factory rework ', name: `${short(job.id)} ${what}`, mode: 'edit', text: prefill, placeholder: `What should change in the ${what}? Your words are passed on as written.`,
+    hint: `The ${what} goes back for changes and comes back to you for approval.`,
+    foot: [el('button', { className: 'btn quiet', textContent: 'cancel', onclick: () => $('dlg').close() }), send] });
+}
+
 $('dlg-close').onclick = () => $('dlg').close();
 
 function taskRow(j, t) {
   const [label, tone] = TASK[t.state] ?? [t.state, ''];
   const waits = t.state === 'pending' && (t.needs ?? []).filter((d) => j.tasks.find((x) => x.id === d)?.state !== 'merged');
-  const facts = [t.role, t.ui && 'UI', t.sentBack && `sent back ${t.sentBack}×`, waits?.length && `after ${waits.join(', ')}`].filter(Boolean);
-  return el('div', { className: 'task' }, el('b', { textContent: t.id === 'final' ? 'All' : t.id }),
-    el('div', {}, t.title, el('small', { textContent: facts.join(' · ') })), el('span', { className: `pill ${tone}`, textContent: label }));
+  const facts = [t.role && span('', t.role), t.ui && span('ui', 'UI'), t.sentBack && span('back', `sent back ${t.sentBack}×`), waits?.length && span('', `after ${waits.join(', ')}`)].filter(Boolean);
+  const small = el('small');
+  facts.forEach((f, i) => { if (i) small.append(' · '); small.append(f); });
+  const read = j.state === 'plan-review' && t.id !== 'final' && readSet(j).has(t.id);
+  return el('button', { className: 'task', title: 'Open this task', onclick: () => openTask(j.id, t.id) },
+    el('b', {}, t.id === 'final' ? 'ALL' : t.id, read ? el('span', { className: 'rd', textContent: '✓', title: 'You read this task' }) : null),
+    el('div', {}, span('tt', t.title), small), el('span', { className: `pill ${tone}` }, el('span', { className: 'spin' }), label));
+}
+
+// Which tasks the developer has read during plan review. Kept in this browser, per plan version.
+const readKey = (j) => `factory-read:${j.id}:${j.planHash}`;
+function readSet(j) { try { return new Set(JSON.parse(localStorage.getItem(readKey(j)) ?? '[]')); } catch { return new Set(); } }
+function setRead(j, id, on) {
+  const r = readSet(j); if (on) r.add(id); else r.delete(id);
+  try { localStorage.setItem(readKey(j), JSON.stringify([...r])); } catch { /* private mode: marks last for this page only */ }
+}
+
+function list(className, items, empty) {
+  return items.length ? el('ul', { className }, ...items) : el('p', { className: 'none', style: 'margin:0', textContent: empty });
+}
+
+function openTask(jobId, taskId) {
+  const job = jobs.find((x) => x.id === jobId); if (!job) return;
+  const units = [...job.tasks, job.final].filter(Boolean);
+  const i = units.findIndex((u) => u.id === taskId); if (i < 0) return;
+  const t = units[i];
+  const review = job.state === 'plan-review' && t.id !== 'final';
+  const isRead = review && readSet(job).has(t.id);
+  const [label, tone] = TASK[t.state] ?? [t.state, ''];
+  const titleOf = (id) => job.tasks.find((x) => x.id === id)?.title ?? '';
+  const depLink = (id) => el('li', {}, el('button', { onclick: () => openTask(jobId, id) }, el('b', { textContent: id }), ` ${titleOf(id)}`));
+  const unblocks = job.tasks.filter((x) => (x.needs ?? []).includes(t.id)).map((x) => x.id);
+  const tags = t.id === 'final'
+    ? [span('tag', 'whole change')]
+    : [span('tag', t.role), span(`tag ${t.review}`, `${t.review} review`), t.ui && span('tag ui', 'UI'), ...(t.checks ?? []).map((c) => span('tag', `check: ${c}`)), isRead && span('tag read', '✓ read')];
+  const body = el('div', { className: 'td' },
+    el('div', { className: 'td-title', textContent: t.title }),
+    el('div', { className: 'td-meta' }, ...tags.filter(Boolean), el('span', { className: `pill ${tone}` }, el('span', { className: 'spin' }), label)),
+    ...(t.id === 'final'
+      ? [el('p', { className: 'meta', textContent: 'After every task is merged, a fresh reviewer reads the whole change and all checks run once more. When the job is a single task, its own full review already covers the whole change, so this passes with it.' })]
+      : [
+        el('h4', { textContent: 'What to build' }),
+        t.brief ? el('pre', { className: 'brief', textContent: t.brief }) : el('p', { className: 'none', style: 'margin:0', textContent: 'No brief. See plan.md.' }),
+        el('h4', { textContent: 'Done when' }), list('acc', (t.accept ?? []).map((a) => el('li', { textContent: typeof a === 'string' ? a : JSON.stringify(a) })), 'Not stated.'),
+        el('h4', { textContent: 'Files it will touch' }), list('fl', (t.files ?? []).map((p) => el('li', { textContent: p })), 'None listed.'),
+        el('h4', { textContent: 'Waits for' }), list('dep', (t.needs ?? []).map(depLink), 'Nothing. It can start first.'),
+        el('h4', { textContent: 'Unblocks' }), list('dep', unblocks.map(depLink), 'No other task waits for it.'),
+        t.sentBack ? el('p', { className: 'meta', style: 'color:var(--red)', textContent: `Sent back ${t.sentBack}× by review.` }) : null,
+      ]));
+  const nav = (d) => el('button', { className: 'btn', textContent: d < 0 ? '‹ prev' : 'next ›', disabled: !units[i + d], onclick: () => openTask(jobId, units[i + d].id) });
+  const foot = [nav(-1), nav(1)];
+  let hint = `${i + 1} of ${units.length} · ← → to move`;
+  if (review) {
+    const r = readSet(job);
+    hint = `${i + 1} of ${units.length} · read ${r.size}/${job.tasks.length} · ← → to move`;
+    foot.push(
+      el('button', { className: 'btn warn', textContent: '↩ change this task', onclick: () => requestChanges(job, 'plan', `Task ${t.id} (${t.title}): `) }),
+      el('button', { className: isRead ? 'btn' : 'btn go', textContent: isRead ? '✗ unmark read' : '✓ looks good', onclick: () => {
+        setRead(job, t.id, !isRead); render();
+        const next = !isRead && job.tasks.find((x, k) => k > i && !readSet(job).has(x.id));
+        openTask(jobId, next ? next.id : t.id);
+      } }),
+      approveButton(job, 'plan'));
+  }
+  dialog({ cmd: '$ factory task ', name: `${short(job.id)} ${t.id === 'final' ? 'final' : t.id}`, mode: 'task', body, foot, hint });
+  $('dlg').dataset.task = `${jobId} ${t.id}`;
+}
+
+document.addEventListener('keydown', (e) => {
+  if (!$('dlg').open || $('dlg').dataset.mode !== 'task' || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+  const [jobId, id] = ($('dlg').dataset.task ?? '').split(' ');
+  const job = jobs.find((x) => x.id === jobId); if (!job) return;
+  const units = [...job.tasks, job.final].filter(Boolean);
+  const next = units[units.findIndex((u) => u.id === id) + (e.key === 'ArrowRight' ? 1 : -1)];
+  if (next) { e.preventDefault(); openTask(jobId, next.id); }
+});
+
+// Colour activity lines by what they say. Text stays in textContent.
+function tone(text) {
+  const s = text.toLowerCase();
+  if (/fail|error|conflict|block|cancel|reject|timed out/.test(s)) return 'bad';
+  if (/approv|question|waiting for you|needs you/.test(s)) return 'you';
+  if (/pass|merged|done|landed|ready|finished/.test(s)) return 'ok';
+  if (/start|build|review|fix|plan|design/.test(s)) return 'run';
+  return '';
+}
+
+function bar(frac, width) {
+  const n = Math.round(Math.max(0, Math.min(1, frac)) * width);
+  return [document.createTextNode('█'.repeat(n)), el('i', { textContent: '·'.repeat(width - n) })];
+}
+
+function actions(job, design) {
+  if (job.state === 'plan-review') {
+    const hasPlan = job.files.includes('plan.md');
+    return el('div', { className: 'acts' },
+      hasPlan && el('button', { className: 'btn info', textContent: '▤ read plan', onclick: () => openFile(job.id, 'plan.md') }),
+      hasPlan && el('button', { className: 'btn info', textContent: '✎ edit plan', onclick: () => editPlan(job) }),
+      job.tasks.length > 0 && el('button', { className: 'btn info', textContent: '☰ review tasks', onclick: () => openTask(job.id, (job.tasks.find((x) => !readSet(job).has(x.id)) ?? job.tasks[0]).id) }),
+      el('button', { className: 'btn warn', textContent: '↩ request changes', onclick: () => requestChanges(job, 'plan') }),
+      approveButton(job, 'plan'),
+      job.tasks.length > 0 && el('span', { className: 'reads' }, el('b', { textContent: `${[...readSet(job)].filter((id) => job.tasks.some((x) => x.id === id)).length}/${job.tasks.length}` }), ' tasks read'));
+  }
+  if (job.state === 'design-review') {
+    return el('div', { className: 'acts' },
+      design && el('a', { className: 'btn info', href: design.href, target: '_blank', rel: 'noopener', textContent: '◆ open mockup' }),
+      job.files.includes('design.md') && el('button', { className: 'btn info', textContent: '▤ read design notes', onclick: () => openFile(job.id, 'design.md') }),
+      el('button', { className: 'btn warn', textContent: '↩ request changes', onclick: () => requestChanges(job, 'design') }),
+      approveButton(job, 'design'));
+  }
+  return null;
 }
 
 function render() {
   const job = jobs.find((j) => j.id === selected) ?? jobs[0];
-  $('jobs').replaceChildren(...jobs.map((j) => {
+  $('jobs').replaceChildren(...(jobs.length ? jobs.map((j) => {
+    const [g, c] = glyph(j);
     const b = el('button', { onclick: () => { selected = j.id; location.hash = encodeURIComponent(j.id); render(); } },
-      `${j.id.split('-')[0]}  ${j.title}`, el('small', { className: needsYou(j) ? 'you' : '', textContent: j.question ? 'Needs you' : JOB[j.state]?.[1] ?? j.state }));
+      el('span', { className: 'glyph', textContent: g, style: `color:${c}` }),
+      el('span', { className: 'jn' }, span('jid', short(j.id)), ' ', j.title),
+      el('small', { className: needsYou(j) ? 'you' : '', textContent: needsYou(j) && j.state !== 'ready' ? 'Needs you' : JOB[j.state]?.[1] ?? j.state }));
     b.setAttribute('aria-current', j === job); return b;
-  }));
-  if (!job) { $('main').replaceChildren(el('h2', { textContent: 'No jobs yet' }), el('p', { className: 'meta', textContent: 'Run /factory with what you want built and the path of its repo. The job shows up here.' })); return; }
+  }) : [el('p', { className: 'empty', textContent: '(empty)' })]));
+
+  if (!job) {
+    $('main').replaceChildren(el('div', { className: 'empty-state' },
+      el('div', { className: 'cmd' }, span('u', 'factory'), ':', span('p', '~'), '$ ', span('c', 'factory status')),
+      el('h2', { textContent: 'No jobs yet' }),
+      el('p', { className: 'meta', textContent: 'Run /factory with what you want built and the path of its repo. The job shows up here.' }),
+      el('div', { className: 'cmd' }, span('u', 'factory'), ':', span('p', '~'), '$ ', el('span', { className: 'cursor' }))));
+    return;
+  }
 
   const [at] = JOB[job.state] ?? [0];
   const design = job.hasDesign && el('a', { href: `/design/${encodeURIComponent(job.id)}/index.html`, target: '_blank', rel: 'noopener', textContent: 'Open the design mockup' });
   const line = el('ol', { className: 'line' }, ...STATIONS.map((s, i) => {
     const skip = i === 1 && job.tasks.length && !job.tasks.some((t) => t.ui);
-    const li = el('li', { className: i < at ? 'done' : i === at ? `now${needsYou(job) ? ' you' : ''}` : '', textContent: skip ? 'No UI to design' : s });
+    const cls = [i < at ? 'done' : i === at ? `now${needsYou(job) ? ' you' : ''}` : '', skip && i >= at ? 'skip' : ''].filter(Boolean).join(' ');
+    const li = el('li', { className: cls }, el('span', { textContent: skip ? 'No UI to design' : s }));
     if (i === at) li.setAttribute('aria-current', 'step');
     return li;
   }));
+  const merged = job.tasks.filter((t) => t.state === 'merged').length;
+  const prog = job.tasks.length > 0 && el('div', { className: 'prog' }, 'progress',
+    el('span', { className: 'bars' }, '[', ...bar(merged / job.tasks.length, 28), ']'),
+    el('b', { textContent: `${merged}/${job.tasks.length}` }), `merged · ${Math.round((merged / job.tasks.length) * 100)}%`);
   const tokens = Object.entries(job.tokens).sort((a, b) => b[1] - a[1]);
   const total = tokens.reduce((a, [, n]) => a + n, 0);
-  const note = job.question ?? (job.state === 'ready' ? `Everything passed. The work is on ${job.branch}. Run /factory approve ${job.id.split('-')[0]} to merge it into ${job.base}.` : null);
+  const max = tokens[0]?.[1] ?? 1;
+  const note = job.question ?? ({
+    ready: `Everything passed. The work is on ${job.branch}. Run /factory approve ${short(job.id)} to merge it into ${job.base}.`,
+    'plan-review': 'Read the plan and approve it, edit it, or say what to change.',
+    'design-review': 'Review the design and approve it, or say what to change.',
+  })[job.state] ?? null;
+  const events = [...job.events].reverse();
   const parts = [
+    el('div', { className: 'cmd' }, span('u', 'factory'), ':', span('p', '~'), '$ ', span('c', `factory status ${short(job.id)}`)),
     el('h2', { textContent: job.title }),
-    el('div', { className: 'meta', textContent: `${job.repo} · ${job.branch}` }),
-    note && el('div', { className: 'need' }, note, job.state === 'design-review' && design ? el('div', {}, design.cloneNode(true)) : null),
+    el('div', { className: 'meta' }, span('repo', job.repo), ' on ', span('br', `⎇ ${job.branch}`), ' · ', span('st', JOB[job.state]?.[1] ?? job.state)),
+    note && el('div', { className: 'need' }, note, actions(job, design)),
     line,
-    job.tasks.length > 0 && el('h3', { textContent: 'Tasks' }),
-    job.tasks.length > 0 && el('div', { className: 'tasks' }, ...job.tasks.map((t) => taskRow(job, t)), taskRow(job, job.final)),
-    el('h3', { textContent: 'Files' }),
-    el('div', { className: 'files' }, design, ...job.files.map((f) => el('button', { textContent: f, onclick: () => openFile(job.id, f) }))),
+    prog,
+    job.tasks.length > 0 && el('h3', {}, 'Tasks ', span('n', `(${job.tasks.length})`)),
+    job.tasks.length > 0 && el('div', { className: 'tasks' },
+      el('div', { className: 'thead' }, el('span', { textContent: 'id' }), el('span', { textContent: 'task' }), el('span', { textContent: 'status', style: 'justify-self:end' })),
+      ...job.tasks.map((t) => taskRow(job, t)), taskRow(job, job.final)),
+    el('h3', {}, 'Files ', span('n', `(${job.files.length + (design ? 1 : 0)})`)),
+    (design || job.files.length) ? el('div', { className: 'files' }, design, ...job.files.map((f) => el('button', { textContent: f, onclick: () => openFile(job.id, f) })))
+      : el('p', { className: 'meta', style: 'margin:0', textContent: '(no files yet)' }),
     el('div', { className: 'cols' },
-      el('section', {}, el('h3', { textContent: 'Activity' }), el('ol', { className: 'log' }, ...[...job.events].reverse().map((e) => el('li', {},
-        el('time', { dateTime: e.at, title: new Date(e.at).toLocaleString(), textContent: new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }) }), e.text)))),
-      el('section', {}, el('h3', { textContent: 'Tokens' }), tokens.length
-        ? el('table', {}, el('tbody', {}, ...[...tokens, ['Total', total]].map(([r, n]) => el('tr', {}, el('td', { textContent: r[0].toUpperCase() + r.slice(1) }), el('td', { textContent: n.toLocaleString() })))))
-        : el('p', { className: 'meta', textContent: 'Counted as agents finish.' }))),
+      el('section', {}, el('h3', {}, 'Activity ', span('n', 'tail -f')), el('div', { className: 'box' }, el('ol', { className: 'log' },
+        el('li', {}, el('time', { textContent: '' }), el('span', { className: 'cur' }, el('span', { className: 'cursor' }))),
+        ...events.map((e) => el('li', {},
+          el('time', { dateTime: e.at, title: new Date(e.at).toLocaleString(), textContent: new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }) }),
+          el('span', { className: tone(e.text), textContent: e.text })))))),
+      el('section', {}, el('h3', {}, 'Tokens'), el('div', { className: 'box' }, tokens.length
+        ? el('div', { className: 'tok' }, ...tokens.flatMap(([r, n]) => [
+            span('r', r[0].toUpperCase() + r.slice(1)), el('span', { className: 'b', textContent: '▇'.repeat(Math.max(1, Math.round((n / max) * 16))) }), span('v', n.toLocaleString())]),
+          span('r tot', 'Total'), span('tot', ''), span('v tot', total.toLocaleString()))
+        : el('p', { className: 'meta', style: 'margin:0', textContent: 'Counted as agents finish.' })))),
   ];
   $('main').replaceChildren(...parts.filter(Boolean));
 }
 
-async function poll() {
+function tick() { $('clock').textContent = new Date().toLocaleTimeString([], { hour12: false }); }
+tick(); setInterval(tick, 1000);
+
+async function refresh() {
   try {
     const text = await (await fetch('/api/jobs')).text();
-    $('stale').hidden = true;
+    $('stale').hidden = true; $('live').className = 'status'; $('live').textContent = 'live';
     // Redraw only on change, so focus and scroll position survive polling.
     if (text !== last) { jobs = JSON.parse(text); last = text; render(); }
-  } catch { $('stale').hidden = false; }
-  setTimeout(poll, 2000);
+  } catch { $('stale').hidden = false; $('live').className = 'status off'; $('live').textContent = 'offline'; }
 }
+async function poll() { await refresh(); setTimeout(poll, 2000); }
 poll();
 </script>
 </body>

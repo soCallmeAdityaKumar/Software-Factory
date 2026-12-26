@@ -9,6 +9,11 @@ test('parallel processes do not lose state updates; hung checks time out', async
   const f = setup(t, { checks: [{ name: 'hang', run: 'sleep 60', timeoutMin: 0.02 }] }); f.open();
   await Promise.all(Array.from({ length: 12 }, () => new Promise((res) => spawn(process.execPath, [TOOL, 'tokens', '001', 'builder', '10'], { env: f.env }).on('exit', res))));
   assert.equal(f.job().tokens.builder, 120);
+  // A lock left behind by a process that died is taken over, still without losing an update.
+  const lock = path.join(f.dir, '.lock'); fs.mkdirSync(lock);
+  fs.writeFileSync(path.join(lock, 'pid'), String(spawnSync(process.execPath, ['-e', '']).pid));
+  await Promise.all(Array.from({ length: 12 }, () => new Promise((res) => spawn(process.execPath, [TOOL, 'tokens', '001', 'builder', '10'], { env: f.env }).on('exit', res))));
+  assert.equal(f.job().tokens.builder, 240);
   f.ok('start', '001', 'T1'); f.commit('T1', 'a/x', '1');
   const began = Date.now(); f.no(/Timed out/, 'check', '001', 'T1'); assert.ok(Date.now() - began < 20_000);
 });
@@ -28,6 +33,42 @@ test('dashboard serves job data, sandboxes mockups and blocks other hosts and pa
     const http = await import('node:http');
     const status = await new Promise((res) => http.get({ port, host: '127.0.0.1', path: '/api/jobs', headers: { host: 'evil.example' } }, (r) => { r.resume(); res(r.statusCode); }));
     assert.equal(status, 403);
+  } finally { p.kill(); await closed; }
+});
+
+test('dashboard approves, edits and sends back plans only from its own page; wait sees it', async (t) => {
+  const f = setup(t, { approval: true }, { T1: { ui: true } }); const port = 48000 + (process.pid % 1000);
+  assert.match(f.open(), /NEXT plan-review/);
+  const p = spawn(process.execPath, [TOOL, 'dashboard'], { env: { ...f.env, FACTORY_PORT: String(port) } });
+  const closed = new Promise((r) => p.on('exit', r));
+  try {
+    await new Promise((res) => p.stdout.once('data', res));
+    const base = `http://localhost:${port}`;
+    const act = (body, headers = { origin: base, 'content-type': 'application/json' }) => fetch(`${base}/api/act`, { method: 'POST', headers, body: JSON.stringify({ job: '001-add-things', ...body }) });
+    // Another site's page, or a form post, is refused before anything happens.
+    assert.equal((await act({ action: 'approve' }, { origin: 'http://evil.example', 'content-type': 'application/json' })).status, 403);
+    assert.equal((await act({ action: 'approve' }, { origin: base, 'content-type': 'text/plain' })).status, 415);
+    assert.equal(f.job().state, 'plan-review');
+
+    // Edit the plan: it goes back to planning, the old text is kept, and approval is refused until it is planned again.
+    const waiter = spawn(process.execPath, [TOOL, 'wait', '001'], { env: f.env }); let waited = '';
+    waiter.stdout.on('data', (d) => { waited += d; });
+    const waitDone = new Promise((r) => waiter.on('exit', r));
+    await new Promise((r) => setTimeout(r, 800)); // let wait read the starting state
+    const edit = await act({ action: 'edit-plan', text: '# plan\n\nAlso keep it small.\n' });
+    assert.equal(edit.status, 200, await edit.clone().text());
+    assert.equal(f.job().state, 'planning');
+    assert.equal(fs.readFileSync(path.join(f.dir, 'plan.previous.md'), 'utf8'), '# plan');
+    assert.match(fs.readFileSync(path.join(f.dir, 'answers.md'), 'utf8'), /edited plan\.md in the dashboard/);
+    await waitDone; assert.match(waited, /STATE planning/);
+    assert.equal((await act({ action: 'approve' })).status, 409);
+
+    // Planned again, then approved from the dashboard.
+    f.passPlan(); assert.match(f.ok('plan', '001'), /NEXT plan-review/);
+    assert.equal((await act({ action: 'changes', text: '   ' })).status, 409);
+    const ok = await act({ action: 'approve' });
+    assert.equal(ok.status, 200); assert.match((await ok.json()).out, /NEXT design/);
+    assert.equal(f.job().state, 'design');
   } finally { p.kill(); await closed; }
 });
 

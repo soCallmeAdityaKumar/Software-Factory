@@ -26,6 +26,9 @@ const ROLES = ['builder', 'fixer'];
 const ACTIVE = ['building', 'review', 'fixing', 'passed', 'conflict', 'blocked'];
 const MAX_PARALLEL = CONFIG.maxParallelTasks;
 const MAX_ROUNDS = CONFIG.maxReviewRounds;
+const MAX_TASKS = CONFIG.maxTasksPerJob;
+// A subagent's prompt cache lasts about five minutes. After that, resuming it pays for its whole context again.
+const RESUME_WITHIN_MIN = CONFIG.resumeWithinMin;
 // Ignored files a fresh worktree usually needs before it can build.
 const DEFAULT_COPY = CONFIG.alwaysCopyIfIgnored;
 
@@ -51,6 +54,31 @@ function alive(pid) {
   try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
 }
 
+const removeLock = (dir) => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 20 });
+
+// The pid in a lock, or null while it has none.
+function lockOwner(lockDir) {
+  try { return Number(fs.readFileSync(path.join(lockDir, 'pid'), 'utf8')) || null; } catch { return null; }
+}
+
+// Removes a lock whose owner died. Another process may release it and a third take it while we look, so:
+// one process at a time, and the lock must still name the owner after that owner was seen to be dead.
+function breakIfStale(lockDir) {
+  const older = (dir, ms) => { try { return Date.now() - fs.statSync(dir).mtimeMs > ms; } catch { return false; } };
+  const abandoned = () => {
+    const pid = lockOwner(lockDir);
+    // Without a pid it was either just created, or its owner died before writing one.
+    return pid ? !alive(pid) && lockOwner(lockDir) === pid : older(lockDir, 10_000) && lockOwner(lockDir) === null;
+  };
+  if (!abandoned()) return;
+  const guard = `${lockDir}.break`;
+  try { fs.mkdirSync(guard); } catch {
+    if (older(guard, 10_000)) removeLock(guard);
+    return;
+  }
+  try { if (abandoned()) removeLock(lockDir); } finally { removeLock(guard); }
+}
+
 function acquire(lockDir, waitMs) {
   const deadline = Date.now() + waitMs;
   fs.mkdirSync(path.dirname(lockDir), { recursive: true });
@@ -58,20 +86,13 @@ function acquire(lockDir, waitMs) {
     try {
       fs.mkdirSync(lockDir);
       fs.writeFileSync(path.join(lockDir, 'pid'), String(process.pid));
-      return () => fs.rmSync(lockDir, { recursive: true, force: true });
+      return () => removeLock(lockDir);
     } catch (e) {
       // Windows reports EPERM while another process is deleting the directory.
       if (!['EEXIST', 'EPERM', 'ENOENT'].includes(e.code)) throw e;
     }
-    let stale = false;
-    try {
-      stale = !alive(Number(fs.readFileSync(path.join(lockDir, 'pid'), 'utf8')));
-    } catch {
-      // No pid file: either just created, or its owner died before writing one.
-      try { stale = Date.now() - fs.statSync(lockDir).mtimeMs > 10_000; } catch { /* released */ }
-    }
-    if (stale) fs.rmSync(lockDir, { recursive: true, force: true });
-    else if (Date.now() > deadline) refuse(`Timed out waiting for ${lockDir}`);
+    breakIfStale(lockDir);
+    if (Date.now() > deadline) refuse(`Timed out waiting for ${lockDir}`);
     else sleep(100);
   }
 }
@@ -200,6 +221,7 @@ function validatePlan(p) {
     checkNames.add(c.name);
   }
   for (const f of p.copy ?? []) if (!insideTree(f)) bad.push(`copy path "${f}" leaves the repo`);
+  if (p.tasks.length > MAX_TASKS) bad.push(`${p.tasks.length} tasks is more than one job may have (${MAX_TASKS}). Plan the first milestone and list the rest under "Later milestones" in plan.md`);
   const ids = new Set();
   for (const t of p.tasks) {
     if (!/^T\d+$/.test(t.id ?? '')) bad.push(`task id "${t.id}" must look like T1`);
@@ -253,6 +275,24 @@ function loadPlan(id) {
   return p;
 }
 
+// Small enough to skip the separate plan check: one task, nothing risky, nothing to approve.
+function notQuick(p) {
+  if (p.tasks.length !== 1) return 'it has more than one task';
+  if (p.risk) return `it is risky (${p.risk})`;
+  if (p.approval) return 'the developer should approve the plan first';
+  if (p.tasks[0].review !== 'full') return 'its only task needs a "full" review, because no other review follows';
+  return null;
+}
+
+// With one task, its full review already covers the whole change, so a final review would read the same diff again.
+const soleReview = (job) => job.tasks.length === 1 && job.tasks[0].review === 'full' && !job.risk;
+
+function lastPlanCheck(id) {
+  const file = path.join(jobDir(id), 'plan-check.md');
+  const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+  return { passed: /^VERDICT: PASS\s*$/m.test(text), hash: text.match(/^PLAN: (\w+)\s*$/m)?.[1] };
+}
+
 const needsDesign = (job) => job.tasks.some((t) => t.ui);
 
 function gateState(job) {
@@ -282,6 +322,77 @@ function openGate(id) {
   });
   if (state === 'building') commands.next([id]);
   else console.log(`NEXT ${state}: ${GATE_HELP[state]}`);
+}
+
+// ---------- task briefs ----------
+
+// Splits markdown at its headings, ignoring "#" lines inside code fences.
+function sectionsOf(text) {
+  const out = [{ level: 0, title: '', from: 1, lines: [] }];
+  let fence = null;
+  text.split(/\r?\n/).forEach((line, i) => {
+    const mark = line.match(/^ {0,3}(`{3,}|~{3,})/)?.[1];
+    if (mark && !fence) fence = mark;
+    else if (mark && mark[0] === fence[0] && mark.length >= fence.length && !line.trim().slice(mark.length)) fence = null;
+    const h = !mark && !fence && line.match(/^(#{1,6})\s+(.*)$/);
+    if (h) out.push({ level: h[1].length, title: h[2], from: i + 1, lines: [] });
+    out.at(-1).lines.push(line);
+  });
+  return out;
+}
+
+// One file with everything a task needs from the plan, so agents do not each read all of it.
+// A section whose heading names tasks goes to those tasks and to the ones that directly need them; other sections go to everyone,
+// except those marked "(not for builders)".
+// What is left out is listed with its line numbers, so a wrong heading hides nothing.
+function writeBrief(job, task) {
+  const dir = jobDir(job.id);
+  const wanted = new Set([task.id, ...(task.needs ?? [])]);
+  const known = new Set(job.tasks.map((t) => t.id));
+  const shown = []; const hidden = []; const parents = [];
+  for (const s of sectionsOf(fs.readFileSync(path.join(dir, 'plan.md'), 'utf8'))) {
+    while (parents.length && parents.at(-1).level >= s.level) parents.pop();
+    const named = (s.title.match(/\bT\d+\b/g) ?? []).filter((x) => known.has(x));
+    const ids = /\(not for builders\)/i.test(s.title) ? ['none'] : named.length ? named : parents.at(-1)?.ids ?? [];
+    parents.push({ level: s.level, ids });
+    if (!ids.length || ids.some((x) => wanted.has(x))) shown.push(...s.lines);
+    else hidden.push(`- lines ${s.from}-${s.from + s.lines.length - 1}: ${s.title}`);
+  }
+  const list = (items) => (items ?? []).map((x) => `- ${typeof x === 'string' ? x : JSON.stringify(x)}`).join('\n');
+  const design = path.join(dir, 'design.md');
+  const text = [
+    `# ${task.id}: ${task.title}`,
+    `Made from tasks.json and plan.md in ${dir}. Read this instead of those files.`,
+    `Role ${task.role}, ${task.review} review, UI ${task.ui ? 'yes' : 'no'}, needs ${task.needs?.join(', ') || 'nothing'}, checks ${checksFor(job, task).map((c) => c.name).join(', ')}`,
+    task.brief && `## What to build\n\n${task.brief}`,
+    `## Accept\n\n${list(task.accept)}`,
+    `## Files\n\n${list(task.files)}`,
+    `---\n\nFrom plan.md:\n\n${shown.join('\n').trim()}`,
+    hidden.length && `---\n\nParts of plan.md left out here. Read one only if your work touches it:\n\n${hidden.join('\n')}`,
+    task.ui && fs.existsSync(design) && `---\n\nApproved design. Mockup: ${path.join(dir, 'design', 'index.html')}\n\n${fs.readFileSync(design, 'utf8').trim()}`,
+  ].filter(Boolean).join('\n\n');
+  const file = path.join(dir, 'briefs', `${task.id}.md`);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, `${text}\n`);
+  return file;
+}
+
+// Everything a reviewer needs to be given.
+function reviewLines(job, unit) {
+  const tree = treeOf(job, unit);
+  const isFinal = unit.id === 'final';
+  const round = unit.rounds + 1;
+  return [
+    `REVIEW ${unit.id} round ${round}`,
+    `WORKTREE ${tree}`,
+    `COMMIT ${head(tree)}`,
+    `DIFF git diff ${isFinal ? job.baseSha : job.branch}...HEAD`,
+    unit.reviewedSha && `SINCE LAST REVIEW git diff ${unit.reviewedSha}..HEAD`,
+    !isFinal && `BRIEF ${writeBrief(job, unit)}`,
+    // Later rounds only check the fixes, as for any other work.
+    !isFinal && round === 1 && soleReview(job) && 'ONLY REVIEW: this task is the whole job and no final review follows, so judge it against the full request',
+    `WRITE ${path.join(jobDir(job.id), `review-${unit.id}-${round}.md`)}`,
+  ].filter(Boolean).join('\n');
 }
 
 // ---------- worktrees ----------
@@ -314,7 +425,7 @@ async function makeTree(job, tree, branch, from) {
 
 // ---------- rules ----------
 
-const checksFor = (job, unit) => (unit.id === 'final' || !unit.checks?.length ? job.checks : job.checks.filter((c) => unit.checks.includes(c.name)));
+const checksFor = (job, unit) => (unit.id === 'final' || !unit.checks?.length || soleReview(job) ? job.checks : job.checks.filter((c) => unit.checks.includes(c.name)));
 
 function checkProblems(job, unit, sha) {
   return checksFor(job, unit).flatMap((c) => {
@@ -328,6 +439,13 @@ function checkProblems(job, unit, sha) {
 function requireClean(tree) {
   const d = dirty(tree);
   if (d) refuse(`Uncommitted changes in ${tree}. Commit them or remove them:\n${d}`);
+}
+
+function resumeAdvice(unit) {
+  const idle = Math.round((Date.now() - Date.parse(unit.builderIdleSince ?? 0)) / 60_000);
+  return idle < RESUME_WITHIN_MIN
+    ? 'AGENT resume the one that built it'
+    : 'AGENT spawn a new builder: the earlier one has been idle too long to resume cheaply';
 }
 
 function readyTasks(job) {
@@ -384,19 +502,34 @@ const commands = {
   // Validates the plan and says where the plan check goes.
   'check-plan'([ref]) {
     const id = resolveId(ref);
-    loadPlan(id);
-    console.log(`PLAN ${planHash(id)}\nWRITE ${path.join(jobDir(id), 'plan-check.md')}`);
+    const dir = jobDir(id);
+    const p = loadPlan(id);
+    const hash = planHash(id);
+    // Keep each version that goes to the checker, so a repeat check can read only the changes.
+    const copyOf = (h) => path.join(dir, 'checked', h);
+    fs.mkdirSync(copyOf(hash), { recursive: true });
+    for (const f of ['plan.md', 'tasks.json']) fs.copyFileSync(path.join(dir, f), path.join(copyOf(hash), f));
+    console.log(`PLAN ${hash}\nWRITE ${path.join(dir, 'plan-check.md')}`);
+    const last = lastPlanCheck(id).hash;
+    if (last && last !== hash && fs.existsSync(copyOf(last))) {
+      const diff = path.join(dir, 'checked', 'changes.diff');
+      fs.writeFileSync(diff, `${git(path.join(dir, 'checked'), ['diff', '--no-index', last, hash], { allowFail: true }).out}\n`);
+      console.log(`SINCE LAST CHECK ${diff}`);
+    }
+    if (!notQuick(p)) console.log('SMALL no plan check needed: run "plan <job> --quick"');
   },
 
-  async plan([ref]) {
+  async plan([ref], o) {
     const id = resolveId(ref);
     if (['landed', 'cancelled'].includes(read(id).state)) refuse(`${id} is ${read(id).state}.`);
     if (read(id).tasks.some((t) => t.state !== 'pending')) refuse('Work has already started on this plan. Add follow-up work as a new job.');
     const p = loadPlan(id);
     const hash = planHash(id);
-    const checkFile = path.join(jobDir(id), 'plan-check.md');
-    const text = fs.existsSync(checkFile) ? fs.readFileSync(checkFile, 'utf8') : '';
-    if (!/^VERDICT: PASS\s*$/m.test(text) || text.match(/^PLAN: (\w+)\s*$/m)?.[1] !== hash) {
+    const check = lastPlanCheck(id);
+    if (o.quick) {
+      const why = notQuick(p);
+      if (why) refuse(`This plan needs a plan check, because ${why}. Run "check-plan" and have it checked.`);
+    } else if (!check.passed || check.hash !== hash) {
       refuse(`plan-check.md must contain "VERDICT: PASS" and "PLAN: ${hash}" for the current plan. Run "check-plan" and have the plan checked.`);
     }
     const job = mutate(id, (j) => {
@@ -407,7 +540,7 @@ const commands = {
       return j;
     });
     await makeTree(job, treeOf(job, job.final), job.branch, job.baseSha);
-    mutate(id, (j) => event(j, `Plan accepted: ${j.tasks.length} task(s)`));
+    mutate(id, (j) => event(j, `Plan accepted: ${j.tasks.length} task(s)${o.quick ? ', small job' : ''}`));
     console.log(`Plan accepted: ${job.tasks.length} task(s) on branch ${job.branch}`);
     openGate(id);
   },
@@ -420,6 +553,32 @@ const commands = {
       j.planApproved = j.planHash; event(j, 'You approved the plan');
     });
     openGate(id);
+  },
+
+  // The developer wants plan changes: the plan goes back to the planner, then through the check again.
+  replan([ref]) {
+    const id = resolveId(ref);
+    mutate(id, (j) => {
+      if (j.state !== 'plan-review') refuse(`${id} is ${j.state}, not waiting for plan approval.`);
+      j.state = 'planning'; j.question = null; event(j, 'Plan sent back for changes');
+    });
+    console.log('Plan is open for changes.');
+  },
+
+  // Blocks until the developer acts on the job (for example in the dashboard) or its state changes.
+  async wait([ref]) {
+    const id = resolveId(ref);
+    const start = read(id);
+    for (;;) {
+      await new Promise((r) => setTimeout(r, 1500));
+      const j = read(id);
+      const fresh = j.events.slice(start.events.length);
+      if (j.state !== start.state || fresh.some((e) => e.text.startsWith('You '))) {
+        for (const e of fresh) console.log(`EVENT ${e.text}`);
+        console.log(`STATE ${j.state}`);
+        return;
+      }
+    }
   },
 
   // Hands a finished design to the developer.
@@ -468,6 +627,13 @@ const commands = {
 
   async start([ref, taskId]) {
     const id = resolveId(ref);
+    if (!taskId) {
+      // Everything that is free right now.
+      const j = read(id);
+      if (j.state === 'building') for (const t of readyTasks(j).picked) await commands.start([id, t.id]);
+      commands.next([id]);
+      return;
+    }
     const job = mutate(id, (j) => {
       const t = unitOf(j, taskId);
       if (taskId === 'final') refuse('final is not started; run checks on it once all tasks are merged.');
@@ -485,7 +651,7 @@ const commands = {
       mutate(id, (j) => { unitOf(j, taskId).state = 'pending'; event(j, `${taskId} could not start`); });
       throw e;
     }
-    console.log(`WORKTREE ${treeOf(job, task)}\nBRANCH ${taskBranch(job, task)}`);
+    console.log(`STARTED ${task.id} [${task.role}] ${task.title}\nWORKTREE ${treeOf(job, task)}\nBRANCH ${taskBranch(job, task)}\nBRIEF ${writeBrief(job, task)}`);
   },
 
   async check([ref, unitId], o) {
@@ -529,13 +695,24 @@ const commands = {
       const f = read(id).knownFailing;
       if (f.length) console.log(`These failed before any work and will not block the job until they first pass: ${f.join(', ')}`);
     } else if (!valid) console.log('NOT RECORDED: the worktree has uncommitted changes or moved during the run. Commit, then run check again.');
-    if (results.some((r) => !r.ok)) process.exitCode = 1;
+    const blocking = results.some((r) => !r.ok && !read(id).knownFailing.includes(r.name));
+    if (o.submit && !o.baseline && valid && !blocking) commands.built([id, unitId]);
+    else if (results.some((r) => !r.ok) || (o.submit && !valid)) process.exitCode = 1;
+  },
+
+  brief([ref, unitId]) {
+    const id = resolveId(ref);
+    const job = read(id);
+    const unit = unitOf(job, unitId);
+    if (unit.state === 'review') console.log(reviewLines(job, unit));
+    else if (unitId === 'final') refuse('final covers the whole plan; read plan.md.');
+    else console.log(`BRIEF ${writeBrief(job, unit)}`);
   },
 
   // The orchestrator calls this instead of trusting an agent that says "done".
   built([ref, unitId]) {
     const id = resolveId(ref);
-    const { round, sha } = mutate(id, (j) => {
+    mutate(id, (j) => {
       const u = unitOf(j, unitId);
       const isFinal = unitId === 'final';
       if (!(isFinal ? ['pending', 'fixing'] : ['building', 'fixing', 'conflict']).includes(u.state)) refuse(`${unitId} is ${u.state}; nothing to hand to review.`);
@@ -548,19 +725,16 @@ const commands = {
       const problems = checkProblems(j, u, at);
       if (problems.length) refuse(`${unitId} is not ready for review:\n- ${problems.join('\n- ')}`);
       u.state = 'review';
+      // Only the builder's own hand-overs say how long the builder has been idle.
+      if (u.sentTo !== 'fixer') u.builderIdleSince = now();
       j.state = isFinal ? 'final-review' : j.state;
       event(j, `${unitId} ready for review`);
-      return { round: u.rounds + 1, sha: at };
     });
     const job = read(id);
-    const unit = unitOf(job, unitId);
-    console.log(`REVIEW ${unitId} round ${round}\nWORKTREE ${treeOf(job, unit)}\nCOMMIT ${sha}`);
-    console.log(`DIFF git diff ${unitId === 'final' ? job.baseSha : job.branch}...HEAD`);
-    if (unit.reviewedSha) console.log(`SINCE LAST REVIEW git diff ${unit.reviewedSha}..HEAD`);
-    console.log(`WRITE ${path.join(jobDir(id), `review-${unitId}-${round}.md`)}`);
+    console.log(reviewLines(job, unitOf(job, unitId)));
   },
 
-  verdict([ref, unitId]) {
+  verdict([ref, unitId], o) {
     const id = resolveId(ref);
     const line = mutate(id, (j) => {
       const u = unitOf(j, unitId);
@@ -595,11 +769,13 @@ const commands = {
       u.sentBack += 1;
       const stop = u.sentBack >= MAX_ROUNDS;
       u.state = stop ? 'blocked' : 'fixing';
+      u.sentTo = deep ? 'builder' : 'fixer';
       if (stop) j.question = `${unitId} was sent back ${u.sentBack} times. See ${name}.`;
       event(j, `${unitId} sent back: ${deep} deep, ${small} small${stop ? '. Needs you' : ''}`);
-      return `CHANGES ${unitId}: ${deep} deep, ${small} small\n${stop ? 'ROUND LIMIT REACHED: ask the user how to proceed.' : `ROUTE ${deep ? 'builder' : 'fixer'}`}\nFILE ${file}`;
+      return `CHANGES ${unitId}: ${deep} deep, ${small} small\n${stop ? 'ROUND LIMIT REACHED: ask the user how to proceed.' : `ROUTE ${deep ? 'builder' : 'fixer'}`}${deep && !stop && unitId !== 'final' ? `\n${resumeAdvice(u)}` : ''}\nFILE ${file}`;
     });
     console.log(line);
+    if (o.merge && unitId !== 'final' && read(id).tasks.find((t) => t.id === unitId).state === 'passed') commands.merge([id, unitId]);
   },
 
   merge([ref, taskId]) {
@@ -626,13 +802,22 @@ const commands = {
       }
       t.state = 'merged'; t.finished = now();
       event(j, `${taskId} merged`);
+      const content = (cwd, rev) => git(cwd, ['rev-parse', `${rev}^{tree}`]).out;
+      if (soleReview(j) && content(target, 'HEAD') === content(target, t.passedSha)) {
+        // Exactly what was reviewed and checked in full, so there is nothing new for a final review to read.
+        const at = head(target);
+        Object.assign(j.final, { state: 'passed', passedSha: at, reviewedSha: at, lastReview: t.lastReview });
+        j.state = 'ready';
+        event(j, `final passed: ${taskId} was the whole change`);
+        return `MERGED ${taskId}\nPASS final. Job is ready on branch ${j.branch}`;
+      }
       return `MERGED ${taskId}${moved ? '\nOther work merged since this task branched: run "check final" now to catch combined breakage early.' : ''}`;
     }));
     // The branch is fully merged, so its checkout is only taking up disk.
     const job = read(id);
     const task = unitOf(job, taskId);
     if (task.state === 'merged') removeTree(job, treeOf(job, task), taskBranch(job, task));
-    commands.next([id]);
+    if (job.state !== 'ready') commands.next([id]);
   },
 
   ask([ref, ...words]) {
@@ -741,6 +926,21 @@ const commands = {
         if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host ?? '')) return send(403, 'text', 'Forbidden');
         const url = new URL(req.url, 'http://localhost');
         if (url.pathname === '/') return send(200, 'html', fs.readFileSync(path.join(HERE, 'dashboard.html')));
+        if (url.pathname === '/api/act') {
+          // The only write route. Another site's page can reach localhost too, so require our own
+          // origin and a JSON body, which a cross-site form cannot send without a refused preflight.
+          if (req.method !== 'POST') return send(405, 'text', 'Use POST');
+          if (req.headers.origin !== `http://${req.headers.host}`) return send(403, 'text', 'Forbidden');
+          if (!/^application\/json\b/.test(req.headers['content-type'] ?? '')) return send(415, 'text', 'Send JSON');
+          let body = '';
+          req.setEncoding('utf8');
+          req.on('data', (c) => { body += c; if (body.length > 2e6) req.destroy(); });
+          req.on('end', () => dashboardAct(body).then(
+            (out) => send(200, 'json', JSON.stringify({ ok: true, out })),
+            (e) => send(e instanceof Refusal ? 409 : 500, 'json', JSON.stringify({ ok: false, out: e.message })),
+          ));
+          return undefined;
+        }
         if (url.pathname === '/api/jobs') {
           const jobs = listIds().reverse().map((id) => ({
             ...read(id),
@@ -780,16 +980,19 @@ const commands = {
     console.log(`factory.mjs <command>
   init --repo <path> --title "<title>" [--base <branch>]
   check-plan <job>           validate the plan and print what the plan checker needs
-  plan <job>                 accept a checked plan, create the job branch
+  plan <job> [--quick]       accept a checked plan, create the job branch; --quick skips the check for a small job
   approve-plan <job>         the developer approved the plan
+  replan <job>               the developer wants plan changes
+  wait <job>                 block until the developer acts (e.g. in the dashboard) or the state changes
   design <job>               hand the design to the developer
   redesign <job>             the developer wants design changes
   approve-design <job>       the developer approved the design; building opens
   next <job>                 what can start now, and why the rest waits
-  start <job> <task>         create the task's worktree
-  check <job> <task|final> [--baseline]
+  start <job> [task]         create the task's worktree and brief; without a task, start everything that is free
+  brief <job> <task>         rewrite the task's brief; for work in review, print what the reviewer needs
+  check <job> <task|final> [--baseline | --submit]   --submit also hands passing work to review
   built <job> <task|final>   verify and hand to review
-  verdict <job> <task|final> read the review file and route it
+  verdict <job> <task|final> [--merge]   read the review file and route it; --merge also merges a pass
   merge <job> <task>         merge a passed task into the job branch
   ask <job> <question>       show a question on the dashboard
   answer <job> <answer>      save the user's answer
@@ -800,6 +1003,55 @@ const commands = {
 Data lives in ${HOME}`);
   },
 };
+
+// Runs a command in its own process, as the orchestrator would, so locking and output are identical.
+function runSelf(...args) {
+  return new Promise((resolve) => {
+    const p = spawn(process.execPath, [fileURLToPath(import.meta.url), ...args], { env: process.env });
+    let out = '';
+    p.stdout.on('data', (d) => { out += d; }); p.stderr.on('data', (d) => { out += d; });
+    p.on('close', (code) => resolve({ ok: code === 0, out: out.trim() }));
+  });
+}
+
+// What the developer can do from the dashboard: the same approvals and feedback as in chat.
+async function dashboardAct(body) {
+  let a;
+  try { a = JSON.parse(body); } catch { refuse('Bad request.'); }
+  const id = String(a.job ?? '');
+  if (!listIds().includes(id)) refuse('No such job.');
+  const text = typeof a.text === 'string' ? a.text.replace(/\r\n/g, '\n') : '';
+  const state = read(id).state;
+  const step = async (...args) => {
+    const r = await runSelf(...args);
+    if (!r.ok) refuse(r.out.replace(/^REFUSED: /, ''));
+    return r.out;
+  };
+  if (a.action === 'approve') {
+    if (state === 'plan-review') return step('approve-plan', id);
+    if (state === 'design-review') return step('approve-design', id);
+    refuse(`${id} is not waiting for an approval.`);
+  }
+  if (a.action === 'changes') {
+    if (!text.trim()) refuse('Say what to change.');
+    if (text.length > 20_000) refuse('That is too long for one request.');
+    if (state === 'plan-review') { await step('replan', id); return step('answer', id, `Plan changes requested in the dashboard: ${text}`); }
+    if (state === 'design-review') { await step('redesign', id); return step('answer', id, `Design changes requested in the dashboard: ${text}`); }
+    refuse(`${id} is not waiting for your review.`);
+  }
+  if (a.action === 'edit-plan') {
+    if (state !== 'plan-review') refuse(`${id} is ${state}; the plan can be edited here only while it waits for your approval.`);
+    const file = path.join(jobDir(id), 'plan.md');
+    const before = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+    if (!text.trim()) refuse('The plan cannot be empty.');
+    if (text === before) refuse('Nothing changed.');
+    await step('replan', id);
+    fs.writeFileSync(path.join(jobDir(id), 'plan.previous.md'), before);
+    fs.writeFileSync(`${file}.tmp`, text); fs.renameSync(`${file}.tmp`, file);
+    return step('answer', id, 'I edited plan.md in the dashboard; the version before my edit is plan.previous.md. Update tasks.json and the rest of the plan to match my edits, and keep them.');
+  }
+  refuse('Unknown action.');
+}
 
 function removeTree(job, tree, branch) {
   if (fs.existsSync(tree)) {
@@ -813,7 +1065,7 @@ function removeTree(job, tree, branch) {
 function parse(argv) {
   const pos = []; const opt = {};
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === '--baseline') opt.baseline = true;
+    if (['--baseline', '--quick', '--submit', '--merge'].includes(argv[i])) opt[argv[i].slice(2)] = true;
     else if (['--repo', '--title', '--base'].includes(argv[i])) opt[argv[i].slice(2)] = argv[++i];
     else pos.push(argv[i]);
   }

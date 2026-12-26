@@ -41,7 +41,8 @@ test('conflicts are undone and handed back; overlapping tasks never run together
 
 test('finished job can be reworked, even after clean', (t) => {
   const f = setup(t, { tasks: [{ id: 'T1', title: 'x', role: 'builder', review: 'full', ui: false, files: ['a/'], accept: ['y'] }] });
-  f.open(); f.ok('start', '001', 'T1'); f.commit('T1', 'a/x.txt', '1'); f.pass('T1'); f.ok('merge', '001', 'T1'); f.pass('final');
+  f.open(); f.ok('start', '001', 'T1'); f.commit('T1', 'a/x.txt', '1'); f.pass('T1'); f.ok('merge', '001', 'T1');
+  assert.equal(f.job().state, 'ready');
   f.ok('clean', '001'); f.ok('reopen', '001', 'final');
   f.no(/not ready/, 'land', '001');
   f.commit('main', 'a/x.txt', '2'); f.pass('final');

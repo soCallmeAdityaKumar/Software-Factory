@@ -10,6 +10,8 @@
   "fallbackModel": "opus",
   "maxParallelTasks": 3,
   "maxReviewRounds": 3,
+  "maxTasksPerJob": 6,
+  "resumeWithinMin": 5,
   "dashboardPort": 4777,
   "alwaysCopyIfIgnored": ["local.properties", "app/google-services.json"]
 }

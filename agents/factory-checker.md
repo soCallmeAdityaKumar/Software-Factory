@@ -22,6 +22,8 @@ Read `brief.md` and `answers.md` before `plan.md` and `tasks.json`, and decide f
 - wrong `ui`, `approval`, `risk` or `review` settings, or checks that would not catch a break
 - more tasks than the work deserves
 
+**Repeat check.** If you were given a `SINCE LAST CHECK` file, an earlier version of this plan was already checked. Read the old `plan-check.md`, `answers.md` and that diff. Confirm that each problem is settled, and check what the changes affect, opening only the plan sections and repo files they touch. Do not check the rest of the plan again.
+
 Write `plan-check.md` at the path you were given:
 
 ```
@@ -31,11 +33,11 @@ PLAN: <the plan hash you were given>
 - [note] <optional remark>
 ```
 
-or `VERDICT: CHANGES` with one line per problem: `- [fix] what is wrong and what would settle it`.
+or `VERDICT: CHANGES`, the same `PLAN:` line, and one line per problem: `- [fix] what is wrong and what would settle it`.
 
 ## Fix or light check
 
-You get a worktree, commit, diff command and usually the review file whose findings were to be fixed.
+You get a worktree, commit, diff command, the task's brief (the `BRIEF` file) and usually the review file whose findings were to be fixed. The brief replaces `plan.md` and `tasks.json`.
 
 1. Is each finding truly fixed, or each `accept` item met? Hiding the symptom does not count.
 2. Did the change break or weaken anything, including tests and checks?

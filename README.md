@@ -20,6 +20,12 @@ your request
   → You merge
 ```
 
+The route depends on the size of the work:
+
+- **Small, low-risk change:** one builder plans and builds it, and one full review follows. There is no plan check and no second reading of the same diff. If it changes the UI, you still approve a design first.
+- **Normal job:** the full route above, with up to about five tasks.
+- **Bigger request:** split into milestones. Only the first is planned, designed and built. `/factory continue` starts the next once you have approved it.
+
 ## Install
 
 You need Claude Code, git and Node 18 or newer. On Windows, use Git for Windows, which includes Git Bash.
@@ -64,8 +70,9 @@ claude --add-dir ~/.claude-factory
 | `/factory resume <job>` | Carries on in a new session |
 | `/factory approve <job>` | Approves a waiting plan or design, or merges a finished job into its base branch on your computer |
 | `/factory rework <job> <feedback>` | Sends it back with your feedback |
+| `/factory continue <job>` | Starts the next milestone of a finished job |
 | `/factory cancel <job>` | Stops a job and keeps its branches |
-| `/factory dashboard` | Opens the board at http://localhost:4777 |
+| `/factory dashboard` | Opens the board at http://localhost:4777. While a plan or design waits for you, you can read it, edit the plan, ask for changes or approve it there too |
 
 A good request says what the user should be able to do, what is out of scope, and where any design or API contract lives. You can also point it at a file with full instructions.
 
@@ -86,9 +93,10 @@ Nothing is pushed anywhere, and your base branch changes only when you approve.
 
 Agents sometimes say "done" when it is not. These rules do not depend on them:
 
-- No building before the plan passed its check and you approved the design. Editing the plan after its check, or the design after your approval, closes the gate again until it is checked or approved once more.
+- No building before the plan passed its check and you approved the design. Only a plan with one task, no risk and nothing to approve may skip the check. Editing the plan after its check, or the design after your approval, closes the gate again until it is checked or approved once more.
 - No review until the work is committed and its checks pass on that commit.
 - A review counts only for the exact commit it read.
+- The final review is skipped only when the job is a single task, without risk, that passed a full review and every check, and merging it changed nothing.
 - No merge without both. Conflicts are undone and handed back.
 - Tasks that touch the same files never run at the same time.
 - After three rejections of the same work, it stops and asks you.
@@ -107,6 +115,8 @@ Edit the installed copy in `~/.claude/skills/factory/`. After changing a model, 
 | `fallbackModel` | Used when a role's model is not available |
 | `maxParallelTasks` | How many tasks are built at once. Raise it if your computer copes |
 | `maxReviewRounds` | Rejections before it asks you |
+| `maxTasksPerJob` | Bigger plans must be split into milestones |
+| `resumeWithinMin` | How long a builder may have been idle and still be resumed. After about five minutes, starting a new one is cheaper |
 | `alwaysCopyIfIgnored` | Ignored files every checkout needs, such as `local.properties` |
 
 **Standards** go in `house-rules.md`. **Behaviour** is plain text in `agents/` and `SKILL.md`. To connect a tool of your own later, add a step to `SKILL.md`; the script does not need to know about it.
@@ -114,6 +124,7 @@ Edit the installed copy in `~/.claude/skills/factory/`. After changing a model, 
 ## Good to know
 
 - Parallel work saves time, not tokens. Small jobs become a single task on purpose.
+- Each agent reads a brief cut from the plan for its own task, not the whole plan. They are in the job folder, under `briefs`.
 - The dashboard's token panel fills only when Claude Code reports counts to the main session. It can stay empty.
 - Test and build commands run one job at a time, because several Gradle builds at once can exhaust a laptop's memory.
 - Agents run your project's own build commands. Use it only on code you trust.

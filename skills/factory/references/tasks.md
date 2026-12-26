@@ -38,8 +38,11 @@
 | `ui` | `true` if the task changes what users see. Any such task makes the job wait for an approved design |
 | `review` | `full` or `light` |
 | `needs` | Tasks that must be merged first |
+| `brief` | What to build. The task's agent gets it together with the parts of plan.md whose headings name this task or one it directly needs, or name no task |
 | `files` | Paths this task will touch. Folders end in `/`. Tasks that overlap never run together, so be accurate: too broad blocks parallel work, too narrow causes conflicts |
-| `checks` (in a task) | Subset to run for this task. Omit to run all. Every check runs before the final review |
+| `checks` (in a task) | Subset to run for this task. Omit to run all. Every check runs before the final review, and always when the job has a single task |
 | `accept` | Observable results, each one checkable |
+
+A job has at most `maxTasksPerJob` tasks (6 unless changed in `config.json`). Larger work is split into milestones, one job each.
 
 A check that fails before any work starts is reported and does not block the job until it first passes.
